@@ -1,25 +1,30 @@
+
 from pathlib import Path
 from uuid import uuid4
-
-import pymupdf
+import pymupdf4llm
 
 
 def extract_pdf(file_path):
     document_id = str(uuid4())
     filename = Path(file_path).name
-    pages = []
 
-    with pymupdf.open(file_path) as doc:
-        for page_index in range(doc.page_count):
-            page = doc.load_page(page_index)
-            pages.append({
-                "document_id": document_id,
-                "filename": filename,
-                "page_number": page_index + 1,
-                "text": page.get_text(),
-            })
-    return pages
+    pages = pymupdf4llm.to_markdown(
+        str(file_path),
+        page_chunks=True,
+        write_images=False
+    )
+    if not isinstance(pages, list):
+        raise TypeError("Expected a list of page chunks from PyMuPDF4LLM")
 
+    return [
+        {
+            "document_id": document_id,
+            "filename": filename,
+            "page_number": i + 1,
+            "text": page["text"]
+        }
+        for i, page in enumerate(pages)
+    ]
 
 if __name__ == "__main__":
     sample_pdf = Path(
