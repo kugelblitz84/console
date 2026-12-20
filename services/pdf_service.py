@@ -1,11 +1,14 @@
 
 from pathlib import Path
 from uuid import uuid4
+import hashlib
 import pymupdf4llm
 
 
 def extract_pdf(file_path):
-    document_id = str(uuid4())
+    document_id = hashlib.sha256(
+        Path(file_path).read_bytes()
+    ).hexdigest()
     filename = Path(file_path).name
 
     pages = pymupdf4llm.to_markdown(
