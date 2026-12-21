@@ -1,4 +1,5 @@
 from LLM_client.dto import RAGResponse
+from LLM_client.history_cache import CONSOLE_SESSION, append_message, get_history
 
 
 def build_sources(hits, neighbors):
@@ -36,7 +37,9 @@ def build_sources(hits, neighbors):
     return sources
 
 
-def ask_question(question: str, document_id: str | None = None):
+def ask_question(
+    question: str, document_id: str | None = None, *, session_id: str = CONSOLE_SESSION
+):
     """Search all indexed PDFs or restrict retrieval to an IngestionResult ID."""
     question = question.strip()
     if not question:
@@ -49,19 +52,34 @@ def ask_question(question: str, document_id: str | None = None):
     if not get_collection().count():
         raise ValueError("Add a PDF before asking a question.")
 
+    history = get_history(session_id, document_id)
     hits = search_chunks(generate_query_embedding(question), document_id=document_id)
+    if history:
+        # Keep direct matches first and add context for references like "it".
+        recent = "\n".join(str(message.content)[:500] for message in history[-2:])
+        related = search_chunks(
+            generate_query_embedding(f"{recent}\n{question}"), top_k=3, document_id=document_id
+        )
+        seen = {hit["chunk_id"] for hit in hits}
+        hits.extend(hit for hit in related if hit["chunk_id"] not in seen)
+
     sources = build_sources(hits, get_neighbors(hits))
+    response = RAGResponse(
+        answer="I couldn't find a supported answer in the indexed PDFs.",
+        evidence_found=False,
+    )
+    references = {}
     if sources:
         context = "\n\n".join(
             f"[Source {key}]\n{label}\n{text}"
             for key, (label, text) in sources.items()
         )
-        response = generate_response(question, context)
-        references = {key: sources[key][0] for key in response.source_ids if key in sources}
-        if response.evidence_found and references:
-            return response.model_copy(update={"source_ids": list(references)}), references
+        candidate = generate_response(question, context, history)
+        if candidate.evidence_found:
+            references = {key: sources[key][0] for key in candidate.source_ids if key in sources}
+            if references:
+                response = candidate.model_copy(update={"source_ids": list(references)})
 
-    return RAGResponse(
-        answer="I couldn't find a supported answer in the indexed PDFs.",
-        evidence_found=False,
-    ), {}
+    append_message(session_id, question, "human", document_id)
+    append_message(session_id, response.answer, "ai", document_id)
+    return response, references

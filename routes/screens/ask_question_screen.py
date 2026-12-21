@@ -1,10 +1,13 @@
+from LLM_client.history_cache import CONSOLE_SESSION, clear_history
 from routes.navigator import pop
 from services.pdf_qa import ask_question
 
 
 def ask_question_screen(ask=ask_question):
-    question = input("Question (Enter to cancel): ").strip()
-    if question:
+    while question := input("Question (/reset to clear chat, Enter for menu): ").strip():
+        if question.lower() in ("/reset", "/resetcommand"):
+            print(clear_history(CONSOLE_SESSION))
+            continue
         try:
             response, references = ask(question)
         except Exception as error:
@@ -13,5 +16,4 @@ def ask_question_screen(ask=ask_question):
             print(response.answer)
             for source_id, label in references.items():
                 print(f"[{source_id}] {label}")
-        input("Press Enter to return to the menu: ")
     pop()
