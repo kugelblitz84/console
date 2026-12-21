@@ -87,5 +87,5 @@ def list_documents():
     ]
 
 
-# def delete_document(document_id):
-#     get_collection().delete(where={"document_id": document_id})
+def delete_document(document_id):
+    get_collection().delete(where={"document_id": document_id})
