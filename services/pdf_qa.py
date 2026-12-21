@@ -55,7 +55,6 @@ def ask_question(
     history = get_history(session_id, document_id)
     hits = search_chunks(generate_query_embedding(question), document_id=document_id)
     if history:
-        # Keep direct matches first and add context for references like "it".
         recent = "\n".join(str(message.content)[:500] for message in history[-2:])
         related = search_chunks(
             generate_query_embedding(f"{recent}\n{question}"), top_k=3, document_id=document_id
