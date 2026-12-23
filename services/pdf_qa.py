@@ -1,5 +1,9 @@
 from LLM_client.dto import RAGResponse
-from LLM_client.history_cache import CONSOLE_SESSION, append_message, get_history
+from LLM_client.history_cache import CONSOLE_SESSION, append_turn, get_history
+
+
+class NoDocumentsError(ValueError):
+    """No indexed PDFs are available for retrieval."""
 
 
 def build_sources(hits, neighbors):
@@ -50,9 +54,9 @@ def ask_question(
     from LLM_client.services import generate_response
 
     if not get_collection().count():
-        raise ValueError("Add a PDF before asking a question.")
+        raise NoDocumentsError("Add a PDF before asking a question.")
 
-    history = get_history(session_id, document_id)
+    history = get_history(session_id)
     hits = search_chunks(generate_query_embedding(question), document_id=document_id)
     if history:
         recent = "\n".join(str(message.content)[:500] for message in history[-2:])
@@ -79,6 +83,5 @@ def ask_question(
             if references:
                 response = candidate.model_copy(update={"source_ids": list(references)})
 
-    append_message(session_id, question, "human", document_id)
-    append_message(session_id, response.answer, "ai", document_id)
+    append_turn(session_id, question, response.answer)
     return response, references

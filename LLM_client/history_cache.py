@@ -1,33 +1,29 @@
 from collections import deque
-from typing import Literal
+from threading import Lock
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 
 MAX_HISTORY_LENGTH = 10
 CONSOLE_SESSION = "console"
-_sessions: dict[tuple[str, str | None], deque[BaseMessage]] = {}
-_roles = {"human": HumanMessage, "ai": AIMessage, "system": SystemMessage}
+_sessions: dict[str, deque[BaseMessage]] = {}
+_lock = Lock()
 
 
-def get_history(session_id: str, document_id: str | None = None) -> list[BaseMessage]:
-    return list(_sessions.get((session_id, document_id), ()))
+def get_history(session_id: str) -> list[BaseMessage]:
+    with _lock:
+        return list(_sessions.get(session_id, ()))
 
 
-def append_message(
-    session_id: str,
-    message: str,
-    message_type: Literal["human", "ai", "system"],
-    document_id: str | None = None,
-) -> None:
-    if message_type not in _roles:
-        raise ValueError(f"Invalid message type: {message_type}")
-    history = _sessions.setdefault((session_id, document_id), deque(maxlen=MAX_HISTORY_LENGTH))
-    history.append(_roles[message_type](content=message))
+def append_turn(session_id: str, question: str, answer: str) -> None:
+    turn = HumanMessage(content=question), AIMessage(content=answer)
+    with _lock:
+        if session_id not in _sessions:
+            _sessions[session_id] = deque(maxlen=MAX_HISTORY_LENGTH)
+        _sessions[session_id].extend(turn)
 
 
 def clear_history(session_id: str) -> str:
-    for key in list(_sessions):
-        if key[0] == session_id:
-            del _sessions[key]
+    with _lock:
+        _sessions.pop(session_id, None)
     return "Session history cleared successfully."
