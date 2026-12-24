@@ -1,3 +1,4 @@
+from data.vector_store import CONSOLE_COLLECTION, get_collection, get_neighbors, search_chunks
 from LLM_client.dto import RAGResponse
 from LLM_client.history_cache import CONSOLE_SESSION, append_turn, get_history
 
@@ -42,31 +43,37 @@ def build_sources(hits, neighbors):
 
 
 def ask_question(
-    question: str, document_id: str | None = None, *, session_id: str = CONSOLE_SESSION
+    question: str,
+    document_id: str | None = None,
+    *,
+    session_id: str = CONSOLE_SESSION,
+    collection_name: str = CONSOLE_COLLECTION,
 ):
     """Search all indexed PDFs or restrict retrieval to an IngestionResult ID."""
     question = question.strip()
     if not question:
         raise ValueError("Please enter a question.")
 
-    from data.vector_store import get_collection, get_neighbors, search_chunks
     from services.embedding_services import generate_query_embedding
     from LLM_client.services import generate_response
 
-    if not get_collection().count():
+    if not get_collection(collection_name).count():
         raise NoDocumentsError("Add a PDF before asking a question.")
 
     history = get_history(session_id)
-    hits = search_chunks(generate_query_embedding(question), document_id=document_id)
+    hits = search_chunks(
+        generate_query_embedding(question), document_id=document_id, collection_name=collection_name
+    )
     if history:
         recent = "\n".join(str(message.content)[:500] for message in history[-2:])
         related = search_chunks(
-            generate_query_embedding(f"{recent}\n{question}"), top_k=3, document_id=document_id
+            generate_query_embedding(f"{recent}\n{question}"), top_k=3,
+            document_id=document_id, collection_name=collection_name,
         )
         seen = {hit["chunk_id"] for hit in hits}
         hits.extend(hit for hit in related if hit["chunk_id"] not in seen)
 
-    sources = build_sources(hits, get_neighbors(hits))
+    sources = build_sources(hits, get_neighbors(hits, collection_name=collection_name))
     response = RAGResponse(
         answer="I couldn't find a supported answer in the indexed PDFs.",
         evidence_found=False,

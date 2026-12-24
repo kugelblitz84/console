@@ -1,4 +1,7 @@
 .env.local
-__pycache__/
-data/chroma/
 .env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/chroma/

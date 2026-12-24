@@ -1,27 +1,31 @@
 from functools import cache
 from pathlib import Path
 
-import chromadb
+
+CONSOLE_COLLECTION = "pdf_chunks_bge_m3"
+API_COLLECTION = "pdf_chunks_bge_m3_api"
 
 
 @cache
-def get_collection():
+def get_collection(collection_name=CONSOLE_COLLECTION):
+    import chromadb
+
     client = chromadb.PersistentClient(path=str(Path(__file__).parent / "chroma"))
     return client.get_or_create_collection(
-        name="pdf_chunks_bge_m3",
+        name=collection_name,
         embedding_function=None,
         configuration={"hnsw": {"space": "cosine"}},
     )
 
 
-def store_chunks(chunks, embeddings):
+def store_chunks(chunks, embeddings, *, collection_name=CONSOLE_COLLECTION):
     """Store original texts alongside vectors generated in the same order."""
     if len(chunks) != len(embeddings):
         raise ValueError("Each chunk requires one embedding.")
     if not chunks:
         return
 
-    get_collection().upsert(
+    get_collection(collection_name).upsert(
         ids=[chunk["chunk_id"] for chunk in chunks],
         embeddings=embeddings,
         documents=[chunk["text"] for chunk in chunks],
@@ -32,8 +36,8 @@ def store_chunks(chunks, embeddings):
     )
 
 
-def search_chunks(query_embedding, top_k=8, document_id=None):
-    results = get_collection().query(
+def search_chunks(query_embedding, top_k=8, document_id=None, *, collection_name=CONSOLE_COLLECTION):
+    results = get_collection(collection_name).query(
         query_embeddings=[query_embedding],
         n_results=top_k,
         where={"document_id": document_id} if document_id else None,
@@ -51,7 +55,7 @@ def search_chunks(query_embedding, top_k=8, document_id=None):
     ]
 
 
-def get_neighbors(hits):
+def get_neighbors(hits, *, collection_name=CONSOLE_COLLECTION):
     ids = {
         f"{hit['document_id']}_{index}"
         for hit in hits
@@ -61,7 +65,7 @@ def get_neighbors(hits):
     ids.difference_update(hit["chunk_id"] for hit in hits)
     if not ids:
         return []
-    records = get_collection().get(ids=list(ids), include=["documents", "metadatas"])
+    records = get_collection(collection_name).get(ids=list(ids), include=["documents", "metadatas"])
     documents = records["documents"]
     metadatas = records["metadatas"]
     if documents is None or metadatas is None:
@@ -73,8 +77,9 @@ def get_neighbors(hits):
         )
     ]
 
-def list_documents():
-    records = get_collection().get(include=["metadatas"])
+
+def list_documents(*, collection_name=CONSOLE_COLLECTION):
+    records = get_collection(collection_name).get(include=["metadatas"])
     if records["metadatas"] is None:
         raise RuntimeError("ChromaDB omitted requested metadata.")
     documents = {
@@ -87,5 +92,12 @@ def list_documents():
     ]
 
 
-def delete_document(document_id):
-    get_collection().delete(where={"document_id": document_id})
+def document_exists(document_id, *, collection_name=CONSOLE_COLLECTION):
+    records = get_collection(collection_name).get(
+        where={"document_id": document_id}, limit=1, include=[]
+    )
+    return bool(records["ids"])
+
+
+def delete_document(document_id, *, collection_name=CONSOLE_COLLECTION):
+    get_collection(collection_name).delete(where={"document_id": document_id})

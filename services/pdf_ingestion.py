@@ -1,6 +1,12 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from data.vector_store import CONSOLE_COLLECTION, store_chunks
+
+
+class NoIndexableTextError(ValueError):
+    pass
+
 
 @dataclass(frozen=True)
 class IngestionResult:
@@ -10,7 +16,13 @@ class IngestionResult:
     chunk_count: int
 
 
-def ingest_pdf(file_path: str | Path) -> IngestionResult:
+def ingest_pdf(
+    file_path: str | Path,
+    *,
+    collection_name: str = CONSOLE_COLLECTION,
+    display_filename: str | None = None,
+    use_ocr: bool = True,
+) -> IngestionResult:
     """Index a PDF and return its summary after storage succeeds."""
     path = Path(file_path).expanduser()
     if path.suffix.lower() != ".pdf":
@@ -22,16 +34,18 @@ def ingest_pdf(file_path: str | Path) -> IngestionResult:
     from services.pdf_service import extract_pdf
     from services.chunking_service import create_chunks
 
-    pages = extract_pdf(path)
+    pages = extract_pdf(path, use_ocr=use_ocr) 
+    if display_filename is not None:
+        for page in pages:
+            page["filename"] = display_filename
     chunks = create_chunks(pages)
     if not chunks:
-        raise ValueError("The PDF contains no indexable text.")
+        raise NoIndexableTextError("The PDF contains no indexable text.")
 
     from services.embedding_services import generate_chunk_embeddings
-    from data.vector_store import store_chunks
 
     embeddings = generate_chunk_embeddings(chunks)
-    store_chunks(chunks, embeddings)
+    store_chunks(chunks, embeddings, collection_name=collection_name)
     return IngestionResult(
         document_id=pages[0]["document_id"],
         filename=pages[0]["filename"],

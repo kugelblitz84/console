@@ -1,8 +1,7 @@
 import os
 from functools import cache
-from pathlib import Path
 
-from dotenv import load_dotenv
+from config import load_settings
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from LLM_client.dto import RAGResponse
@@ -10,10 +9,10 @@ from LLM_client.dto import RAGResponse
 
 @cache
 def get_rag_model():
-    load_dotenv(Path(__file__).resolve().parents[1] / ".env.local")
+    load_settings()
     key = os.getenv("GEMINI_API_KEY")
     if not key:
-        raise ValueError("Set GEMINI_API_KEY in your environment or .env.local.")
+        raise ValueError("Set GEMINI_API_KEY in your environment or .env.")
 
     model = ChatGoogleGenerativeAI(
         model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
